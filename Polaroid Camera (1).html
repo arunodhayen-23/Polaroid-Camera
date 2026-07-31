@@ -1,0 +1,392 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>Polaroid — Refined Camera</title>
+  <meta name="theme-color" content="#0f1724">
+  <style>
+    /* --- Design tokens --- */
+    :root{
+      --bg-1: #07121b;
+      --bg-2: #0b1824;
+      --card: rgba(255,255,255,0.02);
+      --muted: #9fb0c8;
+      --accent: linear-gradient(135deg,#8d6bff,#63e6c7);
+      --glass: rgba(255,255,255,0.03);
+      --polaroid-white: #fffdfc;
+      --radius: 14px;
+      --soft-shadow: 0 10px 30px rgba(2,8,23,0.6);
+    }
+
+    /* --- Base --- */
+    html,body{height:100%;margin:0;font-family:Inter,system-ui,-apple-system,Segoe UI,Roboto,"Helvetica Neue",Arial;color:#e7f1ff;background:linear-gradient(180deg,var(--bg-1),var(--bg-2));-webkit-font-smoothing:antialiased}
+    .wrap{max-width:1000px;margin:28px auto;padding:20px;display:flex;flex-direction:column;gap:18px}
+    .app{background:linear-gradient(180deg, rgba(255,255,255,0.02), rgba(255,255,255,0.01));border-radius:18px;padding:18px;box-shadow:var(--soft-shadow);border:1px solid rgba(255,255,255,0.03)}
+    header{display:flex;align-items:center;justify-content:space-between;gap:12px}
+    .brand{display:flex;gap:12px;align-items:center}
+    .logo{width:48px;height:48px;border-radius:10px;background:var(--accent);display:grid;place-items:center;color:#071028;font-weight:700;font-size:20px;box-shadow:0 6px 20px rgba(99,93,172,0.12)}
+    h1{margin:0;font-size:16px}
+    .sub{margin:0;color:var(--muted);font-size:13px}
+
+    /* --- Layout: smaller viewer --- */
+    .layout{display:grid;grid-template-columns: 340px 1fr; gap:20px; align-items:start}
+    @media (max-width:920px){ .layout{grid-template-columns:1fr} }
+
+    /* Left panel: compact camera */
+    .left{display:flex;flex-direction:column;gap:12px;align-items:center}
+    .viewer{width:320px;height:426px;border-radius:12px;overflow:hidden;background:linear-gradient(180deg,#05060a,#0a1620);position:relative;border:1px solid rgba(255,255,255,0.02)}
+    .viewer-inner{width:100%;height:100%;display:grid;place-items:center}
+    video{width:100%;height:100%;object-fit:cover;display:block}
+    .placeholder{color:var(--muted);text-align:center;padding:12px}
+
+    /* control row compact */
+    .controls{display:flex;gap:10px;flex-wrap:wrap;justify-content:center}
+    button.btn{padding:10px 12px;border-radius:10px;border:0;background:linear-gradient(180deg,#9b7cff,#6d59ff);color:#071028;font-weight:700;cursor:pointer;min-width:92px;box-shadow:0 8px 18px rgba(101,78,255,0.12)}
+    button.ghost{background:transparent;border:1px solid rgba(255,255,255,0.04);color:var(--muted);font-weight:600}
+    .tiny{font-size:12px;color:var(--muted);text-align:center;margin-top:6px}
+
+    /* right panel — options & polaroid preview */
+    .right{display:flex;flex-direction:column;gap:12px;padding:10px}
+    .polaroid{background:var(--polaroid-white);border-radius:10px;padding:14px 14px 26px;box-shadow:0 10px 30px rgba(3,8,20,0.25);color:#071028;max-width:460px}
+    .photo{width:100%;height:260px;border-radius:8px;overflow:hidden;background:#0b0f12;display:grid;place-items:center}
+    .photo img{width:100%;height:100%;object-fit:cover;display:block}
+    .caption{margin-top:12px;font-weight:700;font-size:15px;color:#071028;min-height:20px}
+
+    .options{display:grid;gap:10px;margin-top:6px}
+    label.inline{display:block;color:var(--muted);font-size:13px;margin-bottom:6px}
+    input[type=text], select, input[type=range]{padding:10px;border-radius:10px;border:1px solid rgba(0,0,0,0.06);font-size:14px;background:linear-gradient(180deg,#fff,#f6f7f8)}
+    .row{display:flex;gap:10px;align-items:center}
+
+    /* flash & shutter */
+    .flash{position:absolute;inset:0;background:white;opacity:0;pointer-events:none;transition:opacity .14s linear}
+    .shutter{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);width:68px;height:68px;border-radius:50%;border:5px solid rgba(255,255,255,0.14);display:grid;place-items:center;opacity:0;transition:opacity .12s, transform .25s}
+    .shutter.show{opacity:1;transform:translate(-50%,-50%) scale(0.92)}
+
+    footer{display:flex;justify-content:space-between;padding:12px 8px 0;color:var(--muted);font-size:13px}
+
+    /* micro interactions */
+    .small{padding:8px 10px;font-size:13px}
+    .muted{color:var(--muted)}
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <div class="app" role="application" aria-label="Polaroid refined camera">
+      <header>
+        <div class="brand">
+          <div class="logo">P</div>
+          <div>
+            <h1>Polaroid — Refined</h1>
+            <p class="sub">Classy capture • caption • download as JPG</p>
+          </div>
+        </div>
+        <div id="status" class="muted">Ready</div>
+      </header>
+
+      <div class="layout">
+        <!-- compact camera panel -->
+        <div class="left">
+          <div class="viewer" id="viewer">
+            <div class="viewer-inner">
+              <video id="video" playsinline autoplay muted></video>
+              <div id="fallback" class="placeholder" style="display:none;">
+                <div><strong>Camera unavailable</strong><div style="margin-top:8px;color:var(--muted)">Use Upload or open via HTTPS in your browser.</div></div>
+              </div>
+            </div>
+
+            <div class="flash" id="flash"></div>
+            <div class="shutter" id="shutter">●</div>
+          </div>
+
+          <div class="controls" aria-hidden="false">
+            <button id="enableBtn" class="btn small">Enable</button>
+            <button id="flipBtn" class="btn small ghost">Flip</button>
+            <button id="uploadBtn" class="btn small ghost">Upload</button>
+            <button id="captureBtn" class="btn small">Capture</button>
+          </div>
+
+          <div class="tiny">Smaller camera panel for focused composition. Host on HTTPS for camera access.</div>
+        </div>
+
+        <!-- options and preview -->
+        <div class="right">
+          <div class="polaroid" id="polaroidCard" aria-live="polite">
+            <div class="photo" id="photoWrap">
+              <img id="photoPreview" alt="Polaroid preview" src="">
+            </div>
+            <div class="caption" id="previewCaption">Your caption</div>
+          </div>
+
+          <div class="options">
+            <div>
+              <label class="inline">Caption</label>
+              <input id="captionInput" type="text" placeholder="Short and classy caption">
+            </div>
+
+            <div class="row">
+              <div style="flex:1">
+                <label class="inline">JPG Quality</label>
+                <select id="qualitySelect">
+                  <option value="0.95">High (95%)</option>
+                  <option value="0.85">Medium</option>
+                  <option value="0.70">Low</option>
+                </select>
+              </div>
+              <div style="width:130px">
+                <label class="inline">Scale</label>
+                <input id="scaleRange" type="range" min="0.6" max="1.6" step="0.05" value="1">
+              </div>
+            </div>
+
+            <div class="row">
+              <button id="downloadBtn" class="btn small" disabled>Download JPG</button>
+              <button id="shareBtn" class="btn small ghost" disabled>Share</button>
+              <button id="retakeBtn" class="btn small ghost" disabled>Retake</button>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <footer>
+        <div class="muted">Elegant · Minimal · Mobile-first</div>
+        <div id="info" class="muted"></div>
+      </footer>
+    </div>
+  </div>
+
+  <!-- hidden helpers -->
+  <canvas id="canvas" style="display:none"></canvas>
+  <input id="fileInput" type="file" accept="image/*" style="display:none">
+
+<script>
+/* Compact Polaroid app logic (preserves previous features) */
+const video = document.getElementById('video');
+const enableBtn = document.getElementById('enableBtn');
+const flipBtn = document.getElementById('flipBtn');
+const uploadBtn = document.getElementById('uploadBtn');
+const captureBtn = document.getElementById('captureBtn');
+const retakeBtn = document.getElementById('retakeBtn');
+const downloadBtn = document.getElementById('downloadBtn');
+const shareBtn = document.getElementById('shareBtn');
+const fileInput = document.getElementById('fileInput');
+const photoPreview = document.getElementById('photoPreview');
+const previewCaption = document.getElementById('previewCaption');
+const captionInput = document.getElementById('captionInput');
+const qualitySelect = document.getElementById('qualitySelect');
+const scaleRange = document.getElementById('scaleRange');
+const canvas = document.getElementById('canvas');
+const flash = document.getElementById('flash');
+const shutter = document.getElementById('shutter');
+const fallback = document.getElementById('fallback');
+const status = document.getElementById('status');
+const info = document.getElementById('info');
+
+let stream = null;
+let facingMode = 'environment';
+let uploadedImage = null;
+let lastBlob = null;
+let lastUrl = null;
+
+function setStatus(s){ status.textContent = s; }
+function isSecure(){ return window.isSecureContext || location.hostname === 'localhost' || location.hostname === '127.0.0.1'; }
+
+async function startCamera(){
+  if(!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia){
+    fallback.style.display = 'block';
+    setStatus('No camera support');
+    return;
+  }
+  if(!isSecure()){
+    fallback.style.display = 'block';
+    setStatus('Insecure origin — use HTTPS');
+    return;
+  }
+  stopCamera();
+  try {
+    stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode }, audio: false });
+    video.srcObject = stream;
+    await video.play();
+    fallback.style.display = 'none';
+    setStatus('Camera active');
+    info.textContent = `${video.videoWidth}×${video.videoHeight}`;
+  } catch (err) {
+    console.warn(err);
+    fallback.style.display = 'block';
+    setStatus(err && err.name === 'NotAllowedError' ? 'Permission denied' : 'Camera unavailable');
+  }
+}
+
+function stopCamera(){
+  if(stream){
+    stream.getTracks().forEach(t => t.stop());
+    stream = null;
+    video.srcObject = null;
+  }
+}
+
+enableBtn.addEventListener('click', startCamera);
+
+flipBtn.addEventListener('click', async ()=>{
+  facingMode = (facingMode === 'environment') ? 'user' : 'environment';
+  if(stream) await startCamera();
+});
+
+uploadBtn.addEventListener('click', ()=> fileInput.click());
+fileInput.addEventListener('change', async (e)=>{
+  const f = e.target.files && e.target.files[0];
+  if(!f) return;
+  uploadedImage = await loadImageFromFile(f);
+  showPreview(uploadedImage);
+  setStatus('Uploaded image ready');
+  downloadBtn.disabled = false; shareBtn.disabled = false; retakeBtn.disabled = false;
+});
+
+async function capture(){
+  if(!stream && !uploadedImage){
+    setStatus('No camera — use Upload');
+    return;
+  }
+  if(stream){
+    // wait until ready
+    if(video.readyState < 2){
+      await new Promise(r => video.addEventListener('canplay', r, {once:true}));
+    }
+  }
+  // flash + shutter
+  flash.style.transition = 'none';
+  flash.style.opacity = '0.95';
+  setTimeout(()=> { flash.style.transition = 'opacity .22s ease'; flash.style.opacity = '0'; }, 90);
+  shutter.classList.add('show');
+  setTimeout(()=> shutter.classList.remove('show'), 260);
+
+  const src = uploadedImage ? uploadedImage : await captureFromVideo();
+  if(!src){ setStatus('Capture failed'); return; }
+  renderPolaroid(src);
+}
+
+captureBtn.addEventListener('click', capture);
+
+function captureFromVideo(){
+  if(!video.videoWidth) return null;
+  const c = document.createElement('canvas');
+  c.width = video.videoWidth;
+  c.height = video.videoHeight;
+  const ctx = c.getContext('2d');
+  ctx.drawImage(video, 0, 0, c.width, c.height);
+  const img = new Image();
+  img.src = c.toDataURL('image/png');
+  return new Promise(res => { img.onload = ()=> res(img); img.onerror = ()=> res(null); });
+}
+
+function loadImageFromFile(file){
+  return new Promise((res, rej) => {
+    const img = new Image();
+    const url = URL.createObjectURL(file);
+    img.onload = ()=> { URL.revokeObjectURL(url); res(img); };
+    img.onerror = rej;
+    img.src = url;
+  });
+}
+
+function showPreview(img){
+  photoPreview.src = img.src;
+  previewCaption.textContent = captionInput.value.trim() || 'Polaroid';
+}
+
+function renderPolaroid(img){
+  const baseW = 1200;
+  const scale = parseFloat(scaleRange.value) || 1;
+  const photoW = Math.round(baseW * scale);
+  const aspect = img.naturalWidth / img.naturalHeight;
+  const photoH = Math.round(photoW / aspect);
+  const pad = Math.round(photoW * 0.055);
+  const bottomExtra = Math.round(photoW * 0.22);
+  const canvasW = photoW + pad*2;
+  const canvasH = photoH + pad*2 + bottomExtra;
+  canvas.width = canvasW; canvas.height = canvasH;
+  const ctx = canvas.getContext('2d');
+
+  // white polaroid card
+  ctx.fillStyle = '#fff';
+  ctx.fillRect(0,0,canvasW,canvasH);
+
+  // compute cover crop
+  let sx=0, sy=0, sw=img.naturalWidth, sh=img.naturalHeight;
+  const destAspect = photoW / photoH;
+  const srcAspect = sw/sh;
+  if(srcAspect > destAspect){
+    const newW = Math.round(sh * destAspect);
+    sx = Math.round((sw - newW)/2); sw = newW;
+  } else {
+    const newH = Math.round(sw / destAspect);
+    sy = Math.round((sh - newH)/2); sh = newH;
+  }
+  ctx.drawImage(img, sx, sy, sw, sh, pad, pad, photoW, photoH);
+
+  // caption
+  const caption = captionInput.value.trim() || 'Polaroid';
+  const fontSize = Math.max(18, Math.round(photoW * 0.028));
+  ctx.fillStyle = '#071028';
+  ctx.font = `600 ${fontSize}px system-ui, -apple-system, Segoe UI, Roboto, Arial`;
+  ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+  const captionY = canvasH - Math.round(bottomExtra / 2);
+  ctx.fillText(caption, canvasW/2, captionY, canvasW - pad*2);
+
+  // update preview and prepare blob
+  const quality = parseFloat(qualitySelect.value) || 0.95;
+  canvas.toBlob(blob => {
+    if(!blob){ setStatus('Export failed'); return; }
+    if(lastUrl) URL.revokeObjectURL(lastUrl);
+    lastBlob = blob;
+    lastUrl = URL.createObjectURL(blob);
+    photoPreview.src = lastUrl;
+    previewCaption.textContent = caption;
+    downloadBtn.disabled = false; shareBtn.disabled = false; retakeBtn.disabled = false;
+    setStatus('Ready — Download or Share');
+  }, 'image/jpeg', quality);
+}
+
+downloadBtn.addEventListener('click', ()=>{
+  if(!lastBlob) return;
+  const a = document.createElement('a');
+  const url = URL.createObjectURL(lastBlob);
+  a.href = url;
+  a.download = `polaroid_${Date.now()}.jpg`;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  setTimeout(()=> URL.revokeObjectURL(url), 3000);
+});
+
+shareBtn.addEventListener('click', async ()=>{
+  if(!lastBlob) { setStatus('No image'); return; }
+  const file = new File([lastBlob],'polaroid.jpg',{type:lastBlob.type});
+  if(navigator.canShare && navigator.canShare({files:[file]})){
+    try { await navigator.share({files:[file],title:'Polaroid',text:captionInput.value||''}); }
+    catch(e){ setStatus('Share cancelled'); }
+  } else {
+    setStatus('Share not supported — use Download');
+  }
+});
+
+retakeBtn.addEventListener('click', ()=>{
+  photoPreview.src = '';
+  previewCaption.textContent = 'Your caption';
+  downloadBtn.disabled = true; shareBtn.disabled = true; retakeBtn.disabled = true;
+  lastBlob = null; if(lastUrl){ URL.revokeObjectURL(lastUrl); lastUrl = null; }
+  uploadedImage = null;
+});
+
+// On page load show helpful status
+window.addEventListener('load', ()=>{
+  if(!('mediaDevices' in navigator)) { setStatus('No camera API'); fallback.style.display = 'block'; }
+  else if(!isSecure()) { setStatus('Insecure — host on HTTPS'); fallback.style.display = 'block'; }
+  else setStatus('Tap Enable to start the camera');
+});
+
+// cleanup
+window.addEventListener('beforeunload', ()=> stopCamera());
+</script>
+</body>
+</html>
